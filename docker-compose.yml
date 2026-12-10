@@ -1,0 +1,48 @@
+# 각 에이전트를 별도 컨테이너(=별도 호스트)로 띄워 '진짜 분산' 환경을 재현.
+#   cp .env.example .env   (Azure 키 입력, 비우면 mock)
+#   docker compose up --build    →  http://localhost:9100
+x-agent: &agent
+  image: a2a-lab:latest   # 한 번 빌드해서 모든 서비스가 같은 이미지 공유
+  build: .
+  env_file: [{ path: .env, required: false }]
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "python", "-c", "import os,urllib.request;urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/healthz')"]
+    interval: 5s
+    retries: 10
+
+services:
+  researcher:
+    <<: *agent
+    command: python -m a2a_lab.agents.researcher
+    environment: { PORT: "9101", A2A_PUBLIC_BASE: "http://researcher:9101" }
+  writer:
+    <<: *agent
+    command: python -m a2a_lab.agents.writer
+    environment: { PORT: "9102", A2A_PUBLIC_BASE: "http://writer:9102" }
+  reviewer:
+    <<: *agent
+    command: python -m a2a_lab.agents.reviewer
+    environment: { PORT: "9103", A2A_PUBLIC_BASE: "http://reviewer:9103" }
+  translator:
+    <<: *agent
+    command: python -m a2a_lab.agents.translator
+    environment: { PORT: "9104", A2A_PUBLIC_BASE: "http://translator:9104" }
+  calculator:
+    <<: *agent
+    command: python -m a2a_lab.agents.calculator
+    environment: { PORT: "9105", A2A_PUBLIC_BASE: "http://calculator:9105" }
+  orchestrator:
+    <<: *agent
+    command: python -m a2a_lab.orchestrator.api
+    ports: ["9100:9100"]
+    environment:
+      PORT: "9100"
+      A2A_PUBLIC_BASE: "http://localhost:9100"
+      A2A_AGENT_URLS: "http://researcher:9101,http://writer:9102,http://reviewer:9103,http://translator:9104,http://calculator:9105"
+    depends_on:
+      researcher: { condition: service_healthy }
+      writer: { condition: service_healthy }
+      reviewer: { condition: service_healthy }
+      translator: { condition: service_healthy }
+      calculator: { condition: service_healthy }

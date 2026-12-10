@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A2A Lab · Orchestrator</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #1d2330; --muted: #667085; --line: #e4e7ec;
+    --accent: #2f6fed; --ok: #12805c; --warn: #b54708; --bad: #c4320a; --run: #6941c6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11141a; --panel: #1a1f29; --ink: #e6e9ef; --muted: #98a2b3; --line: #2b3240; --accent: #6b9bff; --ok: #3ccb8f; --warn: #f5a524; --bad: #ff6b5b; --run: #a48afb; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; }
+  .pill { font: 12px var(--mono); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.ok { color: var(--ok); border-color: currentColor; } .pill.warn { color: var(--warn); border-color: currentColor; }
+  .layout { display: grid; grid-template-columns: 320px 1fr; gap: 16px; padding: 16px 20px; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  .agent { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+  .agent b { font-size: 14px; } .agent .url { font: 12px var(--mono); color: var(--muted); }
+  .skill { font-size: 12px; margin-top: 6px; } .skill code { font: 11px var(--mono); background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .tab { padding: 8px 14px; cursor: pointer; border: 0; background: none; color: var(--muted); font: inherit; border-bottom: 2px solid transparent; }
+  .tab.active { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+  .view { display: none; } .view.active { display: block; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+  input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { font-family: var(--mono); font-size: 12px; min-height: 70px; }
+  .row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; } .row > * { flex: 1; min-width: 140px; }
+  button.primary { background: var(--accent); color: #fff; border: 0; padding: 9px 16px; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 600; flex: 0 0 auto; }
+  button.ghost { background: none; border: 1px solid var(--line); color: var(--ink); padding: 8px 12px; border-radius: 6px; cursor: pointer; font: inherit; flex: 0 0 auto; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .examples { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .examples button { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; margin-top: 12px; } main { min-width: 0; } @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+  .steps { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  .step { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 6px; padding: 6px 10px; min-width: 140px; font-size: 12px; }
+  .step .id { font: 600 12px var(--mono); } .step .st { color: var(--muted); }
+  .step.running { border-left-color: var(--run); } .step.completed { border-left-color: var(--ok); }
+  .step.failed, .step.skipped { border-left-color: var(--bad); } .step.input-required { border-left-color: var(--warn); }
+  .trace { font: 12px/1.45 var(--mono); max-height: 420px; overflow: auto; background: var(--bg); border-radius: 6px; padding: 8px; white-space: pre-wrap; word-break: break-word; }
+  .trace .t { color: var(--muted); } .trace .k { font-weight: 600; } .trace .agent_event { color: var(--muted); }
+  .out { white-space: pre-wrap; background: var(--bg); padding: 10px; border-radius: 6px; max-height: 420px; overflow: auto; font-size: 13px; }
+  pre.json { white-space: pre-wrap; word-break: break-word; font: 12px var(--mono); background: var(--bg); padding: 10px; border-radius: 6px; max-height: 460px; overflow: auto; margin: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; } td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.s { font: 600 12px var(--mono); width: 60px; } .PASS { color: var(--ok); } .WARN { color: var(--warn); } .FAIL { color: var(--bad); } .SKIP { color: var(--muted); }
+  .verdict { font-size: 18px; font-weight: 700; margin: 10px 0; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>A2A Lab · Orchestrator</h1>
+  <span id="llm" class="pill">LLM ?</span>
+  <span id="agentCount" class="pill">agents ?</span>
+  <span style="flex:1"></span>
+  <button class="ghost" onclick="refreshAgents(true)">에이전트 재발견</button>
+</header>
+<div class="layout">
+  <aside class="panel">
+    <h2>발견된 에이전트 (Agent Cards)</h2>
+    <div id="agents">불러오는 중…</div>
+    <div id="discoveryErrors"></div>
+  </aside>
+  <main class="panel">
+    <div class="tabs">
+      <button class="tab active" data-v="run">① 워크플로 실행</button>
+      <button class="tab" data-v="call">② 에이전트 직접 호출</button>
+      <button class="tab" data-v="probe">③ 사용 가능 여부 판별</button>
+    </div>
+
+    <section class="view active" id="v-run">
+      <div class="row">
+        <div style="flex:4"><label>목표 (goal)</label><input id="goal" value="A2A 프로토콜 소개 글을 작성하고 영어로 번역해줘"></div>
+        <div><label>모드</label><select id="mode"></select></div>
+        <button class="ghost" id="planBtn">계획 미리보기</button>
+        <button class="primary" id="runBtn">실행</button>
+      </div>
+      <div class="examples" id="goalExamples"></div>
+      <p class="hint">auto: 플래너(LLM 또는 규칙)가 카드의 skills 를 읽고 계획 · sequential: 리서치→작성→리뷰 · parallel: 3개 리서치 동시 실행 후 종합 · review_loop: 승인될 때까지 작성↔리뷰 반복 · route: 가장 적합한 에이전트 하나</p>
+      <div class="steps" id="steps"></div>
+      <div class="grid2">
+        <div><h2>실시간 트레이스 (SSE)</h2><div class="trace" id="trace"></div></div>
+        <div><h2>최종 결과</h2><div class="out" id="final">—</div>
+          <details style="margin-top:8px"><summary>계획 / 전체 결과 JSON</summary><pre class="json" id="runJson"></pre></details></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-call">
+      <div class="row">
+        <div><label>에이전트</label><select id="callAgent"></select></div>
+        <div style="flex:3"><label>text</label><input id="callText" value="(3+4)*12"></div>
+      </div>
+      <label>data (JSON, 선택) — DataPart 로 전송</label>
+      <textarea id="callData" placeholder='{"numbers": [1,2,3]}'></textarea>
+      <div class="row">
+        <div><label>task_id (multi-turn 이어가기)</label><input id="callTask"></div>
+        <div><label>context_id</label><input id="callCtx"></div>
+        <button class="primary" id="callBtn">보내기</button>
+      </div>
+      <p class="hint">translator 에 언어 지정 없이 보내면 <b>input-required</b> 가 옵니다 → 결과의 task_id/context_id 가 자동으로 채워지니 text 에 "en" 을 넣고 다시 보내 보세요.</p>
+      <div class="grid2"><div><h2>결과 (AgentResult)</h2><pre class="json" id="callOut">—</pre></div>
+        <div><h2>선택한 에이전트 카드</h2><pre class="json" id="cardOut">—</pre></div></div>
+    </section>
+
+    <section class="view" id="v-probe">
+      <div class="row">
+        <div style="flex:3"><label>에이전트 base URL</label><input id="probeUrl" value="http://127.0.0.1:9105"></div>
+        <div style="flex:2"><label>샘플 입력 (비우면 카드의 skill example 사용)</label><input id="probeInput"></div>
+        <button class="primary" id="probeBtn">판별</button>
+      </div>
+      <p class="hint">카드 발견 → 필드 검증 → 바인딩 호환 → 광고 URL → 인증 → 실제 호출 → 결과 추출 → 스트리밍 → GetTask → 오류 처리 순으로 검사합니다.</p>
+      <div id="probeOut"></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let AGENTS = [];
+
+document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === t));
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "v-" + t.dataset.v));
+});
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (!r.ok) throw new Error(r.status + " " + (await r.text()));
+  return r.json();
+}
+
+async function refreshAgents(rediscover) {
+  if (rediscover) await api("/api/agents/refresh", {});
+  const d = await api("/api/agents");
+  AGENTS = d.agents;
+  $("llm").textContent = "LLM " + d.llm;
+  $("llm").className = "pill " + (d.llm === "mock" ? "warn" : "ok");
+  $("agentCount").textContent = `agents ${d.agents.length}/${d.discovery.length}`;
+  $("agents").innerHTML = d.agents.map((a) => `
+    <div class="agent"><b>${esc(a.name)}</b> <span class="pill">${esc(a.key)}</span>${a.streaming ? ' <span class="pill">stream</span>' : ""}
+      <div class="url">${esc(a.url)}</div>
+      ${a.skills.map((s) => `<div class="skill"><code>${esc(s.id)}</code> ${esc(s.description)}</div>`).join("")}
+    </div>`).join("") || "없음";
+  $("discoveryErrors").innerHTML = d.discovery.filter((x) => !x.ok).map((x) => `<div class="agent FAIL">✕ ${esc(x.url)}<div class="url">${esc(x.error)}</div></div>`).join("");
+  $("mode").innerHTML = d.modes.map((m) => `<option>${m}</option>`).join("");
+  $("callAgent").innerHTML = d.agents.map((a) => `<option value="${a.key}">${a.key}</option>`).join("");
+  showCard();
+}
+function showCard() { const a = AGENTS.find((x) => x.key === $("callAgent").value); $("cardOut").textContent = a ? JSON.stringify(a.card, null, 2) : "—"; }
+$("callAgent").onchange = showCard;
+
+const GOALS = [
+  ["A2A 프로토콜 소개 글을 작성하고 영어로 번역해줘", "auto"],
+  ["다음을 계산해줘 (12+8)*3", "auto"],
+  ["마이크로서비스와 멀티 에이전트 비교", "parallel"],
+  ["사내 문서 요약 에이전트 도입 제안서", "review_loop"],
+  ["이 문장을 일본어로 번역해줘: 회의는 3시에 시작합니다", "route"],
+];
+$("goalExamples").innerHTML = GOALS.map(([g, m], i) => `<button data-i="${i}">${esc(g)} · ${m}</button>`).join("");
+$("goalExamples").onclick = (e) => { const i = e.target.dataset.i; if (i != null) { $("goal").value = GOALS[i][0]; $("mode").value = GOALS[i][1]; } };
+
+function renderSteps(state) {
+  $("steps").innerHTML = Object.entries(state).map(([id, s]) =>
+    `<div class="step ${s.status}"><div class="id">${esc(id)}</div><div class="st">${esc(s.agent || "")} · ${esc(s.status)}${s.ms ? " · " + s.ms + "ms" : ""}</div></div>`).join("");
+}
+
+$("planBtn").onclick = async () => {
+  const p = await api("/api/plan", { goal: $("goal").value, mode: $("mode").value });
+  $("runJson").textContent = JSON.stringify(p, null, 2);
+  $("runJson").parentElement.open = true;
+  const st = {}; p.steps.forEach((s) => st[s.id] = { agent: s.agent, status: "planned" }); renderSteps(st);
+};
+
+$("runBtn").onclick = async () => {
+  $("runBtn").disabled = true; $("trace").innerHTML = ""; $("final").textContent = "실행 중…"; $("runJson").textContent = "";
+  const steps = {};
+  const { run_id } = await api("/api/runs", { goal: $("goal").value, mode: $("mode").value });
+  const es = new EventSource(`/api/runs/${run_id}/events`);
+  es.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    const line = document.createElement("div");
+    line.className = ev.type;
+    let detail = "";
+    if (ev.type === "plan_created") { ev.plan.steps.forEach((s) => steps[s.id] = { agent: s.agent, status: "pending" }); detail = ev.plan.rationale || ""; }
+    if (ev.type === "run_started" && ev.plan) ev.plan.steps.forEach((s) => steps[s.id] = steps[s.id] || { agent: s.agent, status: "pending" });
+    if (ev.type === "step_started") { steps[ev.step] = { agent: ev.agent, status: "running" }; detail = `${ev.agent} ← ${ev.input || ""}`; }
+    if (ev.type === "step_finished") { steps[ev.step] = { ...(steps[ev.step] || {}), agent: ev.agent, status: ev.status, ms: ev.latency_ms }; detail = `${ev.status} ${ev.error || ""}`; }
+    if (ev.type === "step_skipped") { steps[ev.step] = { ...(steps[ev.step] || {}), status: "skipped" }; detail = ev.reason; }
+    if (ev.type === "agent_event") detail = `  ↳ ${ev.agent} [${ev.kind}] ${ev.state || ""} ${ev.artifact || ""} ${(ev.text || "").slice(0, 120)}`;
+    if (ev.type === "parallel_batch") detail = "동시 실행: " + ev.steps.join(", ");
+    if (ev.type === "step_input_required") detail = `Q: ${ev.question} → A: ${ev.answer}`;
+    if (ev.type === "step_retry") detail = `attempt ${ev.attempt}: ${ev.error}`;
+    if (ev.type === "run_finished") { detail = ev.status; $("final").textContent = ev.final_text || ev.error || "(결과 없음)"; }
+    line.innerHTML = `<span class="t">${String(ev.t_ms ?? "").padStart(6)}ms</span> <span class="k">${esc(ev.type)}</span> ${esc(ev.step || "")} ${esc(detail)}`;
+    $("trace").appendChild(line); $("trace").scrollTop = 1e9;
+    renderSteps(steps);
+  };
+  es.addEventListener("end", async () => {
+    es.close(); $("runBtn").disabled = false;
+    const r = await api(`/api/runs/${run_id}`);
+    $("runJson").textContent = JSON.stringify(r.result, null, 2);
+    if (r.result && r.result.final_text) $("final").textContent = r.result.final_text;
+  });
+  es.onerror = () => { es.close(); $("runBtn").disabled = false; };
+};
+
+$("callBtn").onclick = async () => {
+  $("callBtn").disabled = true;
+  try {
+    let data = null; const raw = $("callData").value.trim();
+    if (raw) data = JSON.parse(raw);
+    const r = await api("/api/call", { agent: $("callAgent").value, text: $("callText").value, data,
+      task_id: $("callTask").value || null, context_id: $("callCtx").value || null });
+    $("callOut").textContent = JSON.stringify(r, null, 2);
+    if (r.state === "input-required") { $("callTask").value = r.task_id; $("callCtx").value = r.context_id; $("callText").value = ""; $("callText").placeholder = "답변: " + r.question; }
+    else { $("callTask").value = ""; $("callCtx").value = ""; }
+  } catch (e) { $("callOut").textContent = String(e); }
+  $("callBtn").disabled = false;
+};
+
+$("probeBtn").onclick = async () => {
+  $("probeBtn").disabled = true; $("probeOut").innerHTML = "판별 중…";
+  try {
+    const r = await api("/api/probe", { url: $("probeUrl").value, sample_input: $("probeInput").value || null });
+    $("probeOut").innerHTML = `<div class="verdict ${r.verdict === "USABLE" ? "PASS" : r.verdict === "NOT_USABLE" ? "FAIL" : "WARN"}">${r.verdict} <span class="pill">${esc(r.agent_name)}</span> <span class="pill">${r.latency_ms}ms</span></div>
+      <table>${r.checks.map((c) => `<tr><td class="s ${c.status}">${c.status}</td><td>${c.id} ${esc(c.title)}</td><td>${esc(c.detail)}</td></tr>`).join("")}</table>
+      ${r.sample_output ? `<h2 style="margin-top:12px">샘플 출력</h2><div class="out">${esc(r.sample_output)}</div>` : ""}`;
+  } catch (e) { $("probeOut").textContent = String(e); }
+  $("probeBtn").disabled = false;
+};
+
+refreshAgents(false).catch((e) => $("agents").textContent = "오류: " + e);
+</script>
+</body>
+</html>
