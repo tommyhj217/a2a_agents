@@ -1,0 +1,10 @@
+{
+  "extraKnownMarketplaces": {
+    "atlas": {
+      "source": { "source": "github", "repo": "papapitufo/atlas" }
+    }
+  },
+  "enabledPlugins": {
+    "atlas@atlas": true
+  }
+}
