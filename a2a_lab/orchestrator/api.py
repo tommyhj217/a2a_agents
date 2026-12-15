@@ -3,6 +3,7 @@
   GET  /                       학습용 대시보드 (에이전트 목록/직접호출/워크플로 실행/실시간 트레이스/판별)
   GET  /api/agents             발견된 에이전트 + 카드 + 상태
   POST /api/agents/refresh     재발견
+  POST /api/agents/attach      {url} → 판별(probe) 후 사용 가능하면 실행 중인 오케스트레이터에 '내 에이전트' 추가
   POST /api/probe              {url} → 사용 가능 여부 판별 리포트
   POST /api/call               {agent, text, data, task_id?, context_id?} → 단일 에이전트 직접 호출
   POST /api/plan               {goal, mode} → 실행 계획만 미리보기
@@ -52,6 +53,11 @@ class RunReq(BaseModel):
 class ProbeReq(BaseModel):
     url: str
     sample_input: str | None = None
+
+class AttachReq(BaseModel):
+    url: str
+    sample_input: str | None = None
+    force: bool = False  # True 면 판별이 NOT_USABLE 이어도 등록 시도
 
 
 class RunState:
@@ -144,6 +150,15 @@ def create_app(urls: list[str] | None = None, *, http=None, port: int = ORCHESTR
     async def refresh():
         st = await orch.refresh()
         return {"discovery": [x.__dict__ for x in st]}
+
+    @app.post("/api/agents/attach")
+    async def attach(req: AttachReq):
+        rep = await probe(req.url, sample_input=req.sample_input, api_key=s.api_key or None, http=http)
+        if rep.verdict == "NOT_USABLE" and not req.force:
+            return {"attached": False, "probe": rep.to_dict(), "error": "판별 결과 NOT_USABLE → 등록하지 않음 (force=true 로 강제 가능)"}
+        st = await orch.attach(req.url)
+        key = next((a.key for a in orch.registry.agents.values() if a.base_url == req.url.strip().rstrip("/")), None)
+        return {"attached": st.ok, "key": key, "error": st.error, "probe": rep.to_dict()}
 
     @app.post("/api/probe")
     async def do_probe(req: ProbeReq):

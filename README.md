@@ -24,6 +24,16 @@ Azure OpenAI **gpt-6 luna** 배포와 **A2A(Agent2Agent) 프로토콜**(a2a-sdk 
 
 ## 1. 5분 시작
 
+**Windows (PowerShell/cmd)** — 자세한 순서는 [docs/06 Windows 검증 가이드](docs/06_Windows_검증가이드.md)
+
+```powershell
+scripts\windows\setup.cmd     # .venv + 패키지 + .env
+scripts\windows\verify.cmd    # 단위·통합 테스트 + 자가 진단(원리/오케스트레이션/내 에이전트 붙이기 17항목)
+scripts\windows\start.cmd     # 에이전트 5개 + 오케스트레이터 → http://127.0.0.1:9100
+```
+
+**macOS / Linux**
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -42,6 +52,7 @@ python -m a2a_lab.cli call calculator "(3+4)*12" -v            # 단일 호출 (
 python -m a2a_lab.cli run "A2A 소개 글을 작성하고 영어로 번역해줘"  # 계획 → 병렬/순차 실행 → 결과
 python -m a2a_lab.cli run "사내 문서 요약 에이전트 도입 제안서" --mode review_loop
 python -m a2a_lab.cli llm "안녕?"                               # Azure gpt-6 luna 연결 확인
+python -m a2a_lab.selfcheck                                    # 한 번에 자가 진단 (직접 프로세스를 띄웠다 내림)
 ```
 
 컨테이너로 "진짜 분산" 재현: `docker compose up --build` → http://localhost:9100
@@ -61,6 +72,7 @@ python -m a2a_lab.cli llm "안녕?"                               # Azure gpt-6 
 | 8 | **판별**: 원격 에이전트를 실제로 쓸 수 있는가 | 대시보드 ③탭 · `cli probe` · [docs/02](docs/02_분산에이전트_사용_판별가이드.md) |
 | 9 | **Azure gpt-6 luna** 연동 | [docs/04](docs/04_Azure_gpt6_luna_연동.md) |
 | 10 | **PoC → 서비스** 로드맵 | [docs/05](docs/05_PoC에서_서비스까지.md) |
+| 11 | **내 에이전트 붙이기**: 템플릿 → 판별 → 실행 중인 오케스트레이터에 등록 | `templates/my_agent.py` · `cli attach` · [docs/06](docs/06_Windows_검증가이드.md) |
 
 대시보드(http://127.0.0.1:9100)에서는:
 ① 목표를 넣고 워크플로 실행 → 스텝 상태와 SSE 트레이스를 실시간으로 확인
@@ -70,10 +82,13 @@ python -m a2a_lab.cli llm "안녕?"                               # Azure gpt-6 
 ## 3. 테스트
 
 ```bash
-python -m pytest                    # 24개: 포트 없이 in-process(ASGI)로 전체 검증, Mock LLM
+python -m pytest                    # 27개: 포트 없이 in-process(ASGI)로 전체 검증, Mock LLM
 python -m pytest -m integration     # 실제 프로세스/TCP 포트로 기동해서 검증 + probe 를 계약 테스트로 사용
 TEST_LLM_PROVIDER=azure python -m pytest -m azure -s   # 실제 Azure gpt-6 luna 호출 (.env 필요)
+python -m a2a_lab.selfcheck         # 실제 프로세스로 A(원리)·B(오케스트레이션)·C(내 에이전트) 17항목 진단
 ```
+
+CI 는 Ubuntu 와 **Windows**(`scripts\windows\setup.cmd` → `verify.cmd`) 양쪽에서 돌아갑니다.
 
 ## 4. 구조
 
@@ -95,10 +110,13 @@ a2a_lab/
     service.py           Orchestrator 파사드
     api.py               FastAPI(REST + SSE + 대시보드) + 자신을 A2A 에이전트로 /a2a/ 에 노출
   launcher.py            로컬 멀티 프로세스 기동
+  selfcheck.py           원클릭 자가 진단 (A 원리 · B 오케스트레이션 · C 내 에이전트 붙이기)
   cli.py                 CLI
   testing.py             포트 없이 여러 에이전트를 라우팅하는 테스트용 transport
   web/index.html         대시보드
 examples/                단계별 학습 스크립트 01~07
+templates/my_agent.py    내 에이전트 템플릿 (복사해서 handle() 만 수정)
+scripts/windows/         setup.cmd · verify.cmd · start.cmd
 tests/                   unit / integration / azure
 docs/                    개념 · 판별 가이드 · 패턴 · Azure 연동 · 서비스화
 Dockerfile, docker-compose.yml, .github/workflows/ci.yml
@@ -117,4 +135,12 @@ card = build_agent_card(name="My Agent", description="...", url="http://host:por
 app  = build_agent_app(card, MyExecutor())        # uvicorn 으로 실행
 ```
 
-이후 `A2A_AGENT_URLS`에 URL 을 추가하거나 `registry.discover([url])`로 동적 등록하면 플래너가 카드의 skills 를 읽고 사용합니다.
+바로 실행 가능한 템플릿은 `templates/my_agent.py` 입니다 (`python templates/my_agent.py --port 9106`). 붙이는 방법은 세 가지:
+
+| 방법 | 명령 | 언제 |
+|---|---|---|
+| 실행 중인 오케스트레이터에 등록 | `python -m a2a_lab.cli attach http://127.0.0.1:9106` · 대시보드 ③ "판별 + 등록" · `POST /api/agents/attach` | 대시보드/REST 로 바로 써 보기 (판별 NOT_USABLE 이면 거부) |
+| 기동 시 항상 포함 | `.env` 에 `A2A_EXTRA_AGENT_URLS=http://127.0.0.1:9106` | 기본 5개는 그대로 두고 추가 |
+| CLI 1회성 | `python -m a2a_lab.cli call my_agent "hi" --with http://127.0.0.1:9106` | 빠른 시험 |
+
+등록되면 플래너/라우터가 카드의 skills 를 읽고 다른 에이전트와 함께 계획에 넣습니다.

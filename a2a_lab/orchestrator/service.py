@@ -28,6 +28,14 @@ class Orchestrator:
         await self.registry.discover(self.urls)
         return self
 
+    async def attach(self, url: str):
+        """실행 중에 새 에이전트(URL)를 붙인다. 재발견(refresh) 후에도 유지되도록 URL 목록에도 넣는다."""
+        url = url.strip().rstrip("/")
+        st = (await self.registry.discover_more([url]))[0]
+        if st.ok and url not in self.urls:
+            self.urls = [*self.urls, url]
+        return st
+
     async def refresh(self):
         self.registry.agents.clear()
         return await self.registry.discover(self.urls)

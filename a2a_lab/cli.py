@@ -7,6 +7,10 @@
   python -m a2a_lab.cli plan "A2A 소개 글 작성하고 영어로 번역"
   python -m a2a_lab.cli run  "A2A 소개 글 작성하고 영어로 번역" --mode auto
   python -m a2a_lab.cli llm "안녕?"                  # Azure gpt-6 luna 연결 확인
+
+내 에이전트 붙이기:
+  python -m a2a_lab.cli call my "hello" --with http://127.0.0.1:9106   # 기본 5개 + 내 에이전트로 1회 실행
+  python -m a2a_lab.cli attach http://127.0.0.1:9106                  # 실행 중인 오케스트레이터(대시보드)에 등록
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ import sys
 
 os.environ.setdefault("OTEL_INSTRUMENTATION_A2A_SDK_ENABLED", "false")
 
+from a2a_lab import safe_console  # noqa: E402
 from a2a_lab.config import get_settings  # noqa: E402
 from a2a_lab.llm import get_llm  # noqa: E402
 from a2a_lab.orchestrator.probe import probe  # noqa: E402
@@ -48,6 +53,24 @@ async def main_async(a) -> int:
         r = await llm.complete("짧게 한국어로 답하세요.", a.text, hint="generic")
         print(f"[{r.model} · {r.latency_ms}ms · usage={r.usage}]\n{r.text}")
         return 0
+    if a.cmd == "attach":
+        import httpx
+
+        async with httpx.AsyncClient(timeout=180) as c:
+            try:
+                r = await c.post(a.orchestrator.rstrip("/") + "/api/agents/attach", json={"url": a.url, "sample_input": a.input, "force": a.force})
+            except httpx.HTTPError as e:
+                print(f"✘ 오케스트레이터({a.orchestrator})에 연결 실패: {e}\n  먼저 'python -m a2a_lab.launcher' 로 띄우세요.")
+                return 1
+        d = r.json()
+        print(f"판별: {d['probe']['verdict']}")
+        for c in d["probe"]["checks"]:
+            print(f"  {c['status']:<5} {c['id']:<4} {c['title']}  {c['detail'][:80]}")
+        if d.get("attached"):
+            print(f"\n✔ 등록 완료: key='{d['key']}'  → 대시보드/`/api/call` 에서 이 이름으로 호출, 플래너도 카드의 skills 를 보고 사용합니다.")
+            return 0
+        print(f"\n✘ 등록 안 됨: {d.get('error')}")
+        return 1
     if a.cmd == "probe":
         urls = get_settings().agent_urls if a.all else a.urls
         worst = 0
@@ -57,7 +80,8 @@ async def main_async(a) -> int:
             worst = max(worst, {"USABLE": 0, "USABLE_WITH_WARNINGS": 0, "NOT_USABLE": 1}[rep.verdict])
         return worst
 
-    orch = await Orchestrator().start()
+    urls = get_settings().agent_urls + [u.rstrip("/") for u in (getattr(a, "with_urls", None) or [])]
+    orch = await Orchestrator(urls).start()
     try:
         if a.cmd == "agents":
             for st in orch.registry.status:
@@ -93,10 +117,20 @@ async def main_async(a) -> int:
     return 0
 
 
+def _with(p) -> None:
+    p.add_argument("--with", dest="with_urls", action="append", metavar="URL", help="기본 에이전트 외에 추가로 붙일 에이전트 URL (여러 번 가능)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="a2a_lab")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("agents")
+    p = sub.add_parser("agents")
+    _with(p)
+    p = sub.add_parser("attach", help="실행 중인 오케스트레이터에 내 에이전트 URL 등록 (판별 후)")
+    p.add_argument("url")
+    p.add_argument("--orchestrator", default="http://127.0.0.1:9100")
+    p.add_argument("--input", help="판별 때 보낼 샘플 입력")
+    p.add_argument("--force", action="store_true")
     p = sub.add_parser("card")
     p.add_argument("url")
     p = sub.add_parser("probe")
@@ -111,15 +145,18 @@ def main() -> None:
     p.add_argument("--task-id")
     p.add_argument("--context-id")
     p.add_argument("-v", "--verbose", action="store_true")
+    _with(p)
     for name in ("plan", "run"):
         p = sub.add_parser(name)
         p.add_argument("goal")
         p.add_argument("--mode", default="auto", choices=MODES)
+        _with(p)
         if name == "run":
             p.add_argument("--out", help="결과 JSON 저장 경로")
     p = sub.add_parser("llm")
     p.add_argument("text", nargs="?", default="A2A 프로토콜을 한 문장으로 설명해줘")
     a = ap.parse_args()
+    safe_console()
     sys.exit(asyncio.run(main_async(a)))
 
 

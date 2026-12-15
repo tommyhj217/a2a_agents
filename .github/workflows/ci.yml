@@ -12,3 +12,19 @@ jobs:
         run: python -m pytest -q
       - name: integration (real processes/ports) + probe as contract test
         run: python -m pytest -q -m integration
+      - name: selfcheck (A2A principles / orchestration / attach your own agent)
+        run: python -m a2a_lab.selfcheck
+
+  # 사용자가 Windows PC 에서 쓰는 것과 같은 경로(scripts\windows\*.cmd)를 실제 Windows 에서 검증
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: setup.cmd
+        shell: cmd
+        run: scripts\windows\setup.cmd
+      - name: verify.cmd (unit + integration + selfcheck)
+        shell: cmd
+        run: scripts\windows\verify.cmd

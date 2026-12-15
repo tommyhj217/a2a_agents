@@ -53,12 +53,16 @@ class Settings:
     public_base: str = field(default_factory=lambda: _env("A2A_PUBLIC_BASE"))
     api_key: str = field(default_factory=lambda: _env("A2A_API_KEY"))
     agent_urls_raw: str = field(default_factory=lambda: _env("A2A_AGENT_URLS"))
+    # 기본 목록은 그대로 두고 '내 에이전트'만 덧붙일 때 (콤마 구분)
+    extra_agent_urls_raw: str = field(default_factory=lambda: _env("A2A_EXTRA_AGENT_URLS"))
 
     @property
     def agent_urls(self) -> list[str]:
         if self.agent_urls_raw:
-            return [u.strip().rstrip("/") for u in self.agent_urls_raw.split(",") if u.strip()]
-        return [f"http://127.0.0.1:{p}" for p in DEFAULT_AGENT_PORTS.values()]
+            urls = _split_urls(self.agent_urls_raw)
+        else:
+            urls = [f"http://127.0.0.1:{p}" for p in DEFAULT_AGENT_PORTS.values()]
+        return urls + [u for u in _split_urls(self.extra_agent_urls_raw) if u not in urls]
 
     def public_url(self, port: int) -> str:
         """에이전트 카드에 광고할 URL. 클라이언트는 이 URL로 호출하므로 '밖에서 보이는' 주소여야 한다."""
@@ -66,6 +70,10 @@ class Settings:
             return self.public_base.rstrip("/")
         host = "127.0.0.1" if self.host in ("0.0.0.0", "") else self.host
         return f"http://{host}:{port}"
+
+
+def _split_urls(raw: str) -> list[str]:
+    return [u.strip().rstrip("/") for u in raw.split(",") if u.strip()]
 
 
 def get_settings() -> Settings:

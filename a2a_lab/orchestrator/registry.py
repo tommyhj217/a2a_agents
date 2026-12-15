@@ -52,6 +52,15 @@ class AgentRegistry:
             log.info("discover %s → %s", s.url, s.name if s.ok else f"FAIL {s.error}")
         return self.status
 
+    async def discover_more(self, urls: list[str]) -> list[DiscoveryStatus]:
+        """기존 목록은 유지한 채 URL 을 추가로 발견한다 (실행 중 '내 에이전트 붙이기')."""
+        before = {s.url: s for s in self.status}
+        new = await self.discover(urls)
+        for st in new:
+            before[st.url] = st
+        self.status = list(before.values())
+        return new
+
     def get(self, key: str) -> RemoteAgent:
         k = key.lower().strip()
         if k in self.agents:
