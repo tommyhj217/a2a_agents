@@ -1,0 +1,96 @@
+{
+  "name": "A2A Lab",
+  "exclude": ["docs/**", "*.md"],
+  "open": ["world"],
+  "theme": "auto",
+  "editorUrl": "",
+  "root": { "id": "world", "kind": "world", "name": "A2A Lab", "children": [
+    { "id": "learners", "kind": "actor", "name": "Learners", "summary": "Developers trying A2A orchestration" },
+    { "id": "lab", "kind": "system", "name": "A2A Lab", "summary": "Remote agents discovered, planned and orchestrated", "children": [
+
+      { "id": "orch", "kind": "container", "name": "Orchestrator", "summary": "Finds agents, plans work, runs it", "children": [
+        { "id": "orch-api", "name": "API & dashboard", "summary": "REST API, web dashboard, A2A self-exposure",
+          "paths": ["a2a_lab/orchestrator/api.py", "a2a_lab/web/**"] },
+        { "id": "orch-service", "name": "Facade", "summary": "One entry tying registry, planner, engine",
+          "paths": ["a2a_lab/orchestrator/service.py", "a2a_lab/orchestrator/__init__.py"] },
+        { "id": "orch-plan", "name": "Planning & patterns", "summary": "Goal to step DAG; classic orchestration patterns",
+          "paths": ["a2a_lab/orchestrator/planner.py", "a2a_lab/orchestrator/patterns.py"] },
+        { "id": "orch-engine", "name": "Workflow engine", "summary": "Runs step DAG in parallel with retries",
+          "paths": ["a2a_lab/orchestrator/engine.py"] },
+        { "id": "orch-remote", "name": "Agent access", "summary": "Discover, call and vet remote agents",
+          "paths": ["a2a_lab/orchestrator/client.py", "a2a_lab/orchestrator/registry.py", "a2a_lab/orchestrator/probe.py"] }
+      ]},
+
+      { "id": "agents", "kind": "container", "name": "Agents", "summary": "Five independent A2A agent services", "children": [
+        { "id": "agents-writing", "name": "Writing team", "summary": "Research, write, review an article",
+          "paths": ["a2a_lab/agents/researcher.py", "a2a_lab/agents/writer.py", "a2a_lab/agents/reviewer.py"] },
+        { "id": "agents-translator", "name": "Translator", "summary": "Translates; asks back for target language",
+          "paths": ["a2a_lab/agents/translator.py"] },
+        { "id": "agents-calc", "name": "Calculator", "summary": "Deterministic math tool, no LLM",
+          "paths": ["a2a_lab/agents/calculator.py"] },
+        { "id": "agents-base", "name": "Agent base", "summary": "Shared LLM agent helper and agent list",
+          "paths": ["a2a_lab/agents/_llm_agent.py", "a2a_lab/agents/__init__.py"] }
+      ]},
+
+      { "id": "runtime", "kind": "container", "name": "Shared runtime", "summary": "Server bootstrap, LLM layer, settings", "children": [
+        { "id": "rt-server", "name": "A2A server kit", "summary": "Agent card, HTTP app, task lifecycle",
+          "paths": ["a2a_lab/common/**"] },
+        { "id": "rt-llm", "name": "LLM layer", "summary": "Azure OpenAI or offline mock model",
+          "paths": ["a2a_lab/llm.py"] },
+        { "id": "rt-config", "quiet": true, "name": "Settings", "summary": "Environment-driven configuration",
+          "paths": ["a2a_lab/config.py", "a2a_lab/__init__.py"] }
+      ]},
+
+      { "id": "tools", "kind": "container", "name": "Run & test tools", "summary": "Launch, poke and test the lab", "children": [
+        { "id": "tools-cli", "name": "CLI", "summary": "Discover, call, plan from terminal",
+          "paths": ["a2a_lab/cli.py"] },
+        { "id": "tools-launch", "name": "Launcher", "summary": "Starts every agent as own process",
+          "paths": ["a2a_lab/launcher.py", "Dockerfile", "docker-compose.yml"] },
+        { "id": "tools-fake-net", "name": "In-process network", "summary": "Routes agents without real ports",
+          "paths": ["a2a_lab/testing.py"] },
+        { "id": "tools-tests", "name": "Tests", "summary": "Agents, orchestration, probe, auth, live Azure",
+          "paths": ["tests/**"] }
+      ]},
+
+      { "id": "examples", "kind": "container", "name": "Examples", "summary": "Seven step-by-step lessons", "children": [
+        { "id": "ex-basics", "name": "Protocol basics", "summary": "Cards, raw wire format, SDK streaming",
+          "paths": ["examples/01_*", "examples/02_*", "examples/03_*"] },
+        { "id": "ex-advanced", "name": "Orchestration lessons", "summary": "Multi-turn, patterns, own agent, hierarchy",
+          "paths": ["examples/04_*", "examples/05_*", "examples/06_*", "examples/07_*"] },
+        { "id": "ex-common", "quiet": true, "name": "Example helpers", "summary": "Path setup and pretty titles",
+          "paths": ["examples/_common.py"] }
+      ]}
+    ]},
+
+    { "id": "outside", "kind": "outside", "name": "Outside services", "summary": "What the lab calls beyond itself", "children": [
+      { "id": "ext-azure", "kind": "external", "name": "Azure OpenAI", "summary": "Hosted LLM deployment (gpt-6 luna)",
+        "detect": { "packages": ["openai"], "text": "AsyncAzureOpenAI\\(", "label": "API" } }
+    ]}
+  ]},
+  "links": [
+    { "from": "learners", "to": "orch-api", "label": "HTTPS" },
+    { "from": "learners", "to": "tools-cli", "label": "terminal" },
+    { "from": "learners", "to": "examples", "label": "runs" },
+    { "from": "a2a_lab/orchestrator/client.py", "to": "agents-writing", "label": "A2A" },
+    { "from": "a2a_lab/orchestrator/client.py", "to": "agents-translator", "label": "A2A" },
+    { "from": "a2a_lab/orchestrator/client.py", "to": "agents-calc", "label": "A2A" },
+    { "from": "a2a_lab/orchestrator/probe.py", "to": "agents", "label": "probe" },
+    { "from": "tools-launch", "to": "agents", "label": "spawns" },
+    { "from": "tools-launch", "to": "orch-api", "label": "spawns" }
+  ],
+  "labels": [
+    { "from": "a2a_lab/agents/**", "to": "a2a_lab/common/**", "label": "serves via" },
+    { "from": "examples/**", "to": "a2a_lab/**", "label": "uses" },
+    { "from": "tests/**", "to": "a2a_lab/**", "label": "tests" }
+  ],
+  "notes": {
+    "a2a_lab/__init__.py": "Package marker and version.",
+    "a2a_lab/common/__init__.py": "Package marker.",
+    "a2a_lab/orchestrator/__init__.py": "Package marker.",
+    "examples/_common.py": "Adds repo to path, prints section titles.",
+    "tests/conftest.py": "Forces mock LLM, shared orchestrator fixture.",
+    "a2a_lab/web/index.html": "Learning dashboard: agents, calls, live traces.",
+    "Dockerfile": "One image shared by every agent.",
+    "docker-compose.yml": "Each agent its own container; orchestrator on 9100."
+  }
+}

@@ -5,3 +5,7 @@ __pycache__/
 .pytest_cache/
 runs/
 *.log
+
+# Atlas 생성물 (model.json 만 커밋)
+.atlas/*
+!.atlas/model.json
